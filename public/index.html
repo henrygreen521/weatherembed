@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MeteoFrame — Weather Embed Service & Widget Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 4s ease-in-out infinite',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-4px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for code blocks */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.7);
+        }
+
+        /* Subtle checkerboard pattern for transparent/glass preview */
+        .preview-grid-bg {
+            background-color: #f1f5f9;
+            background-image: 
+                linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+                linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+                linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* Embed mode clean reset */
+        body.embed-mode {
+            background: transparent !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased selection:bg-sky-500 selection:text-white">
+
+    <!-- =====================================================================
+         MODE 1: CONFIGURATOR & EMBED GENERATOR DASHBOARD
+         Shown when ?embed=true or ?id=... is NOT present in the URL
+    ====================================================================== -->
+    <div id="generator-app" class="min-h-screen flex flex-col">
+        <!-- Top Navigation Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-sm shadow-sky-500/30">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold text-lg tracking-tight text-slate-900">MeteoFrame</span>
+                            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-50 text-sky-600 border border-sky-200">Embed API v2.4</span>
+                        </div>
+                        <p class="text-xs text-slate-500 hidden sm:block">Zero-dependency weather widgets for any website or iframe</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button id="btn-test-fullscreen" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 hover:border-slate-400 transition shadow-sm">
+                        <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                        </svg>
+                        <span>Open Standalone Embed</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+                <!-- LEFT COLUMN: CONFIGURATION CONTROLS -->
+                <div class="lg:col-span-5 space-y-5">
+                    
+                    <!-- Step 1: Widget / Location ID Card -->
+                    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-3">
+                            <label for="input-widget-id" class="block text-sm font-bold text-slate-900">
+                                1. Widget ID / Location Identifier
+                            </label>
+                            <span id="data-source-badge" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Live / Ready
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-3">
+                            Enter your station ID, postal slug, or city name (e.g., <code class="text-slate-700 bg-slate-100 px-1 py-0.5 rounded">nyc-10001</code> or <code class="text-slate-700 bg-slate-100 px-1 py-0.5 rounded">pine-bush-ny</code>).
+                        </p>
+
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />
+                                </svg>
+                            </div>
+                            <input 
+                                type="text" 
+                                id="input-widget-id" 
+                                value="pine-bush-ny"
+                                placeholder="Enter Widget ID or City (e.g. tokyo-jp)..." 
+                                class="block w-full pl-10 pr-20 py-2.5 text-sm font-mono font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 focus:bg-white transition outline-none"
+                            />
+                            <button 
+                                id="btn-random-id" 
+                                type="button"
+                                title="Generate random station ID"
+                                class="absolute inset-y-1.5 right-1.5 px-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition"
+                            >
+                                Random
+                            </button>
+                        </div>
+
+                        <!-- Quick Presets -->
+                        <div class="mt-3.5">
+                            <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Quick Station IDs</span>
+                            <div class="flex flex-wrap gap-1.5" id="preset-chips">
+                                <button type="button" data-id="pine-bush-ny" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">pine-bush-ny</button>
+                                <button type="button" data-id="nyc-10001" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">nyc-10001</button>
+                                <button type="button" data-id="london-uk" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">london-uk</button>
+                                <button type="button" data-id="tokyo-jp" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">tokyo-jp</button>
+                                <button type="button" data-id="sydney-au" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">sydney-au</button>
+                                <button type="button" data-id="reykjavik-is" class="preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border transition">reykjavik-is</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Step 2: Appearance & Layout Card -->
+                    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6 space-y-5">
+                        <h2 class="text-sm font-bold text-slate-900">2. Appearance & Layout</h2>
+
+                        <!-- Layout Selector -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-2">Widget Layout</label>
+                            <div class="grid grid-cols-3 gap-2" id="layout-options">
+                                <button type="button" data-layout="compact" class="layout-btn p-2.5 rounded-xl border text-left transition">
+                                    <div class="text-xs font-bold">Compact</div>
+                                    <div class="text-[11px] opacity-75 mt-0.5">Slim badge</div>
+                                </button>
+                                <button type="button" data-layout="standard" class="layout-btn p-2.5 rounded-xl border text-left transition">
+                                    <div class="text-xs font-bold">Standard</div>
+                                    <div class="text-[11px] opacity-75 mt-0.5">Card + stats</div>
+                                </button>
+                                <button type="button" data-layout="forecast" class="layout-btn p-2.5 rounded-xl border text-left transition">
+                                    <div class="text-xs font-bold">5-Day</div>
+                                    <div class="text-[11px] opacity-75 mt-0.5">Full outlook</div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Theme Selector -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-2">Visual Theme</label>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="theme-options">
+                                <button type="button" data-theme="light" class="theme-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                    <span class="w-3 h-3 rounded-full bg-white border border-slate-300"></span>
+                                    Light
+                                </button>
+                                <button type="button" data-theme="dark" class="theme-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                    <span class="w-3 h-3 rounded-full bg-slate-900"></span>
+                                    Dark
+                                </button>
+                                <button type="button" data-theme="glass" class="theme-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                    <span class="w-3 h-3 rounded-full bg-sky-200/80 border border-sky-400"></span>
+                                    Glass
+                                </button>
+                                <button type="button" data-theme="vibrant" class="theme-btn px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                    <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-indigo-500 to-sky-400"></span>
+                                    Vibrant
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Units & Accent Row -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                            <!-- Temperature Units -->
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-2">Temperature Units</label>
+                                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                    <button type="button" data-units="imperial" class="unit-btn py-1.5 text-xs font-bold rounded-lg transition">Imperial (°F)</button>
+                                    <button type="button" data-units="metric" class="unit-btn py-1.5 text-xs font-bold rounded-lg transition">Metric (°C)</button>
+                                </div>
+                            </div>
+
+                            <!-- Accent Color -->
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-2">Accent Color</label>
+                                <div class="flex items-center gap-2 h-[38px]" id="accent-options">
+                                    <button type="button" data-accent="sky" aria-label="Sky Blue" class="accent-btn w-7 h-7 rounded-full bg-sky-500 ring-offset-2 transition"></button>
+                                    <button type="button" data-accent="indigo" aria-label="Indigo" class="accent-btn w-7 h-7 rounded-full bg-indigo-500 ring-offset-2 transition"></button>
+                                    <button type="button" data-accent="emerald" aria-label="Emerald" class="accent-btn w-7 h-7 rounded-full bg-emerald-500 ring-offset-2 transition"></button>
+                                    <button type="button" data-accent="amber" aria-label="Amber" class="accent-btn w-7 h-7 rounded-full bg-amber-500 ring-offset-2 transition"></button>
+                                    <button type="button" data-accent="rose" aria-label="Rose" class="accent-btn w-7 h-7 rounded-full bg-rose-500 ring-offset-2 transition"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- RIGHT COLUMN: LIVE IFRAME PREVIEW & EMBED SNIPPET -->
+                <div class="lg:col-span-7 space-y-6">
+                    
+                    <!-- Live Simulated Iframe Container -->
+                    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+                        <!-- Preview Toolbar -->
+                        <div class="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+                                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                                </div>
+                                <span class="text-xs font-semibold text-slate-600 ml-2">Live <code class="text-sky-600">&lt;iframe&gt;</code> Sandbox</span>
+                            </div>
+
+                            <!-- Viewport Width Switcher -->
+                            <div class="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 text-xs">
+                                <button type="button" data-width="320px" class="width-btn px-2.5 py-1 rounded-md font-medium transition">Mobile (320px)</button>
+                                <button type="button" data-width="420px" class="width-btn px-2.5 py-1 rounded-md font-medium transition">Sidebar (420px)</button>
+                                <button type="button" data-width="100%" class="width-btn px-2.5 py-1 rounded-md font-medium transition">Fluid (100%)</button>
+                            </div>
+                        </div>
+
+                        <!-- Simulated Host Page Viewport -->
+                        <div class="preview-grid-bg p-5 sm:p-8 flex flex-col items-center justify-center min-h-[310px] transition-all">
+                            <div id="iframe-wrapper" class="w-full max-w-[420px] transition-all duration-300 ease-out">
+                                <!-- Actual Live Iframe pointing to this document with embed params -->
+                                <iframe 
+                                    id="live-preview-iframe"
+                                    title="MeteoFrame Live Widget Preview"
+                                    class="w-full border-0 rounded-2xl overflow-hidden block transition-all duration-300"
+                                    style="height: 215px;"
+                                    scrolling="no"
+                                ></iframe>
+                            </div>
+                            <div class="mt-4 flex items-center gap-2 text-[11px] text-slate-500 font-mono bg-white/80 backdrop-blur px-3 py-1 rounded-full border border-slate-200/80">
+                                <span>Dimensions:</span>
+                                <span id="preview-dimensions-label" class="font-semibold text-slate-700">420px × 215px</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Generated Iframe Code Box -->
+                    <section class="bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 shadow-lg overflow-hidden">
+                        <div class="px-5 py-3.5 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2">
+                                <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                                </svg>
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Embed HTML Code</span>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button 
+                                    id="btn-copy-url" 
+                                    type="button" 
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition"
+                                >
+                                    <span>Copy Direct URL</span>
+                                </button>
+                                <button 
+                                    id="btn-copy-code" 
+                                    type="button" 
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm transition"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                    <span id="copy-code-label">Copy Iframe Code</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="p-4 sm:p-5 relative">
+                            <pre id="embed-code-output" class="font-mono text-xs sm:text-[13px] leading-relaxed text-sky-300 overflow-x-auto whitespace-pre-wrap break-all select-all"></pre>
+                        </div>
+
+                        <!-- Query Parameters Breakdown -->
+                        <div class="px-5 py-3 bg-slate-950/40 border-t border-slate-800/80 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-400">
+                            <span>Supported Query Params:</span>
+                            <span><code class="text-slate-200">?id=</code> station/city ID</span>
+                            <span><code class="text-slate-200">&theme=</code> light|dark|glass|vibrant</span>
+                            <span><code class="text-slate-200">&layout=</code> compact|standard|forecast</span>
+                            <span><code class="text-slate-200">&units=</code> imperial|metric</span>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- =====================================================================
+         MODE 2: PURE IFRAME EMBED WIDGET VIEW
+         Activated automatically when ?embed=true or ?id=... is in the URL
+    ====================================================================== -->
+    <div id="embed-app" class="hidden w-full min-h-screen flex items-center justify-center p-0">
+        <div id="widget-root" class="w-full"></div>
+    </div>
+
+    <!-- Toast Notification Banner (No alert() used) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300">
+        <div class="bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+            </span>
+            <span id="toast-message">Copied to clipboard!</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * METEOFRAME CORE ENGINE
+         * Handles dual-mode routing (Configurator vs. Embed), deterministic weather
+         * synthesis, optional live Open-Meteo geocoding lookup, and SVG rendering.
+         * ============================================================================
+         */
+
+        // Curated station database for realistic instant results
+        const KNOWN_STATIONS = {
+            'pine-bush-ny': {
+                name: 'Pine Bush, NY',
+                region: 'Hudson Valley • Station #PB-12566',
+                lat: 41.6084,
+                lon: -74.2988,
+                tempF: 44,
+                highF: 49,
+                lowF: 31,
+                condition: 'partly-cloudy',
+                conditionLabel: 'Partly Cloudy',
+                humidity: 58,
+                windMph: 9,
+                aqi: 24,
+                forecast: [
+                    { day: 'Sat', cond: 'sunny', highF: 51, lowF: 32 },
+                    { day: 'Sun', cond: 'partly-cloudy', highF: 47, lowF: 29 },
+                    { day: 'Mon', cond: 'rain', highF: 45, lowF: 34 },
+                    { day: 'Tue', cond: 'cloudy', highF: 42, lowF: 27 },
+                    { day: 'Wed', cond: 'sunny', highF: 48, lowF: 30 }
+                ]
+            },
+            'nyc-10001': {
+                name: 'New York, NY',
+                region: 'Manhattan • ZIP 10001',
+                lat: 40.7506,
+                lon: -73.9971,
+                tempF: 48,
+                highF: 53,
+                lowF: 38,
+                condition: 'sunny',
+                conditionLabel: 'Crisp & Clear',
+                humidity: 51,
+                windMph: 12,
+                aqi: 38,
+                forecast: [
+                    { day: 'Sat', cond: 'sunny', highF: 54, lowF: 39 },
+                    { day: 'Sun', cond: 'partly-cloudy', highF: 50, lowF: 36 },
+                    { day: 'Mon', cond: 'rain', highF: 49, lowF: 40 },
+                    { day: 'Tue', cond: 'partly-cloudy', highF: 46, lowF: 34 },
+                    { day: 'Wed', cond: 'sunny', highF: 52, lowF: 37 }
+                ]
+            },
+            'london-uk': {
+                name: 'London, UK',
+                region: 'Greater London • MetOffice #03772',
+                lat: 51.5072,
+                lon: -0.1276,
+                tempF: 46,
+                highF: 50,
+                lowF: 39,
+                condition: 'rain',
+                conditionLabel: 'Light Drizzle',
+                humidity: 82,
+                windMph: 14,
+                aqi: 29,
+                forecast: [
+                    { day: 'Sat', cond: 'cloudy', highF: 49, lowF: 38 },
+                    { day: 'Sun', cond: 'rain', highF: 48, lowF: 40 },
+                    { day: 'Mon', cond: 'partly-cloudy', highF: 51, lowF: 37 },
+                    { day: 'Tue', cond: 'cloudy', highF: 47, lowF: 36 },
+                    { day: 'Wed', cond: 'rain', highF: 49, lowF: 39 }
+                ]
+            },
+            'tokyo-jp': {
+                name: 'Tokyo, JP',
+                region: 'Shibuya-ku • JMA #44132',
+                lat: 35.6762,
+                lon: 139.6503,
+                tempF: 55,
+                highF: 61,
+                lowF: 43,
+                condition: 'partly-cloudy',
+                conditionLabel: 'Scattered Clouds',
+                humidity: 46,
+                windMph: 8,
+                aqi: 31,
+                forecast: [
+                    { day: 'Sat', cond: 'sunny', highF: 62, lowF: 44 },
+                    { day: 'Sun', cond: 'sunny', highF: 64, lowF: 45 },
+                    { day: 'Mon', cond: 'partly-cloudy', highF: 58, lowF: 42 },
+                    { day: 'Tue', cond: 'rain', highF: 53, lowF: 41 },
+                    { day: 'Wed', cond: 'sunny', highF: 60, lowF: 43 }
+                ]
+            },
+            'sydney-au': {
+                name: 'Sydney, AU',
+                region: 'New South Wales • BOM #066062',
+                lat: -33.8688,
+                lon: 151.2093,
+                tempF: 77,
+                highF: 82,
+                lowF: 66,
+                condition: 'sunny',
+                conditionLabel: 'Warm & Sunny',
+                humidity: 60,
+                windMph: 11,
+                aqi: 19,
+                forecast: [
+                    { day: 'Sat', cond: 'sunny', highF: 84, lowF: 68 },
+                    { day: 'Sun', cond: 'partly-cloudy', highF: 79, lowF: 65 },
+                    { day: 'Mon', cond: 'storm', highF: 75, lowF: 64 },
+                    { day: 'Tue', cond: 'partly-cloudy', highF: 78, lowF: 63 },
+                    { day: 'Wed', cond: 'sunny', highF: 81, lowF: 66 }
+                ]
+            },
+            'reykjavik-is': {
+                name: 'Reykjavík, IS',
+                region: 'Capital Region • IMO #01475',
+                lat: 64.1466,
+                lon: -21.9426,
+                tempF: 28,
+                highF: 32,
+                lowF: 19,
+                condition: 'snow',
+                conditionLabel: 'Light Snowfall',
+                humidity: 79,
+                windMph: 18,
+                aqi: 12,
+                forecast: [
+                    { day: 'Sat', cond: 'snow', highF: 30, lowF: 18 },
+                    { day: 'Sun', cond: 'cloudy', highF: 33, lowF: 22 },
+                    { day: 'Mon', cond: 'partly-cloudy', highF: 31, lowF: 20 },
+                    { day: 'Tue', cond: 'snow', highF: 27, lowF: 16 },
+                    { day: 'Wed', cond: 'cloudy', highF: 29, lowF: 19 }
+                ]
+            }
+        };
+
+        const ACCENT_PALETTES = {
+            sky:     { text: 'text-sky-500',     bg: 'bg-sky-500',     softBg: 'bg-sky-500/15',     border: 'border-sky-500/30',     gradient: 'from-sky-500 via-blue-600 to-indigo-700' },
+            indigo:  { text: 'text-indigo-500',  bg: 'bg-indigo-500',  softBg: 'bg-indigo-500/15',  border: 'border-indigo-500/30',  gradient: 'from-indigo-500 via-purple-600 to-slate-900' },
+            emerald: { text: 'text-emerald-500', bg: 'bg-emerald-500', softBg: 'bg-emerald-500/15', border: 'border-emerald-500/30', gradient: 'from-emerald-500 via-teal-600 to-cyan-800' },
+            amber:   { text: 'text-amber-500',   bg: 'bg-amber-500',   softBg: 'bg-amber-500/15',   border: 'border-amber-500/30',   gradient: 'from-amber-500 via-orange-600 to-rose-700' },
+            rose:    { text: 'text-rose-500',    bg: 'bg-rose-500',    softBg: 'bg-rose-500/15',    border: 'border-rose-500/30',    gradient: 'from-rose-500 via-pink-600 to-indigo-800' }
+        };
+
+        /**
+         * Deterministic hash generator so ANY custom ID (e.g. "station-42", "austin-tx", "my-cabin")
+         * produces consistent, realistic weather data every time it is embedded.
+         */
+        function hashString(str) {
+            let hash = 2166136261;
+            for (let i = 0; i < str.length; i++) {
+                hash ^= str.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return Math.abs(hash);
+        }
+
+        function formatDisplayNameFromId(rawId) {
+            const clean = rawId.trim().replace(/[-_]+/g, ' ');
+            if (!clean) return 'Unknown Station';
+            return clean
+                .split(' ')
+                .map(word => {
+                    if (/^[0-9]+$/.test(word)) return `#${word}`;
+                    if (word.length <= 2) return word.toUpperCase();
+                    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+                })
+                .join(' ');
+        }
+
+        function generateWeatherForId(rawId) {
+            const normalized = (rawId || 'pine-bush-ny').trim().toLowerCase();
+            if (KNOWN_STATIONS[normalized]) {
+                return { id: normalized, ...KNOWN_STATIONS[normalized] };
+            }
+
+            const h = hashString(normalized);
+            const conditions = [
+                { key: 'sunny', label: 'Mostly Sunny' },
+                { key: 'partly-cloudy', label: 'Partly Cloudy' },
+                { key: 'cloudy', label: 'Overcast' },
+                { key: 'rain', label: 'Passing Showers' },
+                { key: 'snow', label: 'Snow Flurries' },
+                { key: 'storm', label: 'Thunderstorms' }
+            ];
+
+            // Bias temperature realistically based on condition
+            const condObj = conditions[h % conditions.length];
+            let baseTempF = 38 + (h % 46); // 38°F to 83°F
+            if (condObj.key === 'snow') baseTempF = 22 + (h % 11);
+            if (condObj.key === 'sunny') baseTempF = Math.max(baseTempF, 56);
+
+            const highF = baseTempF + 4 + (h % 6);
+            const lowF = baseTempF - 7 - (h % 6);
+            const days = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed'];
+            const forecast = days.map((day, idx) => {
+                const subH = hashString(normalized + day + idx);
+                const c = conditions[subH % 5].key;
+                const delta = (subH % 9) - 4;
+                return {
+                    day,
+                    cond: c === 'snow' && baseTempF > 42 ? 'rain' : c,
+                    highF: highF + delta,
+                    lowF: lowF + delta
+                };
+            });
+
+            return {
+                id: normalized,
+                name: formatDisplayNameFromId(rawId),
+                region: `Station ID • ${normalized.toUpperCase()}`,
+                tempF: baseTempF,
+                highF,
+                lowF,
+                condition: condObj.key,
+                conditionLabel: condObj.label,
+                humidity: 40 + (h % 48),
+                windMph: 4 + (h % 18),
+                aqi: 15 + (h % 45),
+                forecast
+            };
+        }
+
+        /**
+         * Optional Live Weather Enrichment via Open-Meteo (No API key required).
+         * If the user types a real city name (like "Chicago", "Paris", "Denver"),
+         * it silently upgrades the deterministic data with real-time temperatures!
+         */
+        async function tryFetchLiveWeather(rawId, onUpdate) {
+            const cleanQuery = rawId.replace(/[-_0-9]+/g, ' ').trim();
+            if (cleanQuery.length < 3) return;
+
+            try {
+                const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanQuery)}&count=1&language=en&format=json`);
+                if (!geoRes.ok) return;
+                const geoData = await geoRes.json();
+                if (!geoData.results || geoData.results.length === 0) return;
+
+                const place = geoData.results[0];
+                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+                const wRes = await fetch(weatherUrl);
+                if (!wRes.ok) return;
+                const wData = await wRes.json();
+
+                const mapWmoCode = (code) => {
+                    if (code === 0 || code === 1) return { key: 'sunny', label: 'Clear Sky' };
+                    if (code === 2) return { key: 'partly-cloudy', label: 'Partly Cloudy' };
+                    if (code === 3 || code === 45 || code === 48) return { key: 'cloudy', label: 'Overcast' };
+                    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { key: 'rain', label: 'Rain' };
+                    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { key: 'snow', label: 'Snow' };
+                    if (code >= 95) return { key: 'storm', label: 'Thunderstorm' };
+                    return { key: 'partly-cloudy', label: 'Fair' };
+                };
+
+                const currCond = mapWmoCode(wData.current.weather_code);
+                const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                const forecast = [];
+                for (let i = 1; i <= 5 && i < wData.daily.time.length; i++) {
+                    const dObj = new Date(wData.daily.time[i] + 'T12:00:00');
+                    forecast.push({
+                        day: dayNames[dObj.getDay()],
+                        cond: mapWmoCode(wData.daily.weather_code[i]).key,
+                        highF: Math.round(wData.daily.temperature_2m_max[i]),
+                        lowF: Math.round(wData.daily.temperature_2m_min[i])
+                    });
+                }
+
+                const liveStation = {
+                    id: rawId,
+                    name: `${place.name}${place.admin1 ? ', ' + place.admin1 : ''}`,
+                    region: `${place.country_code || 'LIVE'} • Live Telemetry`,
+                    tempF: Math.round(wData.current.temperature_2m),
+                    highF: Math.round(wData.daily.temperature_2m_max[0]),
+                    lowF: Math.round(wData.daily.temperature_2m_min[0]),
+                    condition: currCond.key,
+                    conditionLabel: currCond.label,
+                    humidity: Math.round(wData.current.relative_humidity_2m),
+                    windMph: Math.round(wData.current.wind_speed_10m),
+                    aqi: 22,
+                    forecast,
+                    isLive: true
+                };
+
+                onUpdate(liveStation);
+            } catch (err) {
+                // Graceful silent fallback to deterministic weather data
+            }
+        }
+
+        /**
+         * Crisp Custom SVG Weather Icons
+         */
+        function getWeatherIconSVG(condition, sizeClass = 'w-12 h-12') {
+            switch (condition) {
+                case 'sunny':
+                    return `
+                    <svg class="${sizeClass} animate-float" viewBox="0 0 64 64" fill="none">
+                        <circle cx="32" cy="32" r="14" fill="url(#sunGrad)" />
+                        <g stroke="#FBBF24" stroke-width="3.5" stroke-linecap="round">
+                            <line x1="32" y1="6" x2="32" y2="12" />
+                            <line x1="32" y1="52" x2="32" y2="58" />
+                            <line x1="6" y1="32" x2="12" y2="32" />
+                            <line x1="52" y1="32" x2="58" y2="32" />
+                            <line x1="13.6" y1="13.6" x2="17.8" y2="17.8" />
+                            <line x1="46.2" y1="46.2" x2="50.4" y2="50.4" />
+                            <line x1="50.4" y1="13.6" x2="46.2" y2="17.8" />
+                            <line x1="17.8" y1="46.2" x2="13.6" y2="50.4" />
+                        </g>
+                        <defs>
+                            <linearGradient id="sunGrad" x1="18" y1="18" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#FDE047"/>
+                                <stop offset="1" stop-color="#F59E0B"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>`;
+                case 'partly-cloudy':
+                    return `
+                    <svg class="${sizeClass} animate-float" viewBox="0 0 64 64" fill="none">
+                        <circle cx="24" cy="24" r="11" fill="#FBBF24" />
+                        <g stroke="#FBBF24" stroke-width="3" stroke-linecap="round">
+                            <line x1="24" y1="6" x2="24" y2="10" />
+                            <line x1="6" y1="24" x2="10" y2="24" />
+                            <line x1="11.5" y1="11.5" x2="14.5" y2="14.5" />
+                            <line x1="36.5" y1="11.5" x2="33.5" y2="14.5" />
+                        </g>
+                        <path d="M22 48h24a10 10 0 001.5-19.88A13 13 0 0022.4 25.5 11.5 11.5 0 0022 48z" fill="url(#cloudLight)" />
+                        <defs>
+                            <linearGradient id="cloudLight" x1="16" y1="20" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#FFFFFF"/>
+                                <stop offset="1" stop-color="#CBD5E1"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>`;
+                case 'rain':
+                    return `
+                    <svg class="${sizeClass}" viewBox="0 0 64 64" fill="none">
+                        <path d="M18 40h28a10 10 0 001.5-19.88A13 13 0 0022.4 17.5 11.5 11.5 0 0018 40z" fill="#94A3B8" />
+                        <g stroke="#38BDF8" stroke-width="3" stroke-linecap="round">
+                            <line x1="22" y1="46" x2="19" y2="54" />
+                            <line x1="32" y1="46" x2="29" y2="54" />
+                            <line x1="42" y1="46" x2="39" y2="54" />
+                        </g>
+                    </svg>`;
+                case 'snow':
+                    return `
+                    <svg class="${sizeClass}" viewBox="0 0 64 64" fill="none">
+                        <path d="M18 39h28a10 10 0 001.5-19.88A13 13 0 0022.4 16.5 11.5 11.5 0 0018 39z" fill="#CBD5E1" />
+                        <g fill="#7DD3FC">
+                            <circle cx="22" cy="47" r="2.5" />
+                            <circle cx="32" cy="51" r="2.5" />
+                            <circle cx="42" cy="47" r="2.5" />
+                            <circle cx="27" cy="56" r="2" />
+                            <circle cx="37" cy="56" r="2" />
+                        </g>
+                    </svg>`;
+                case 'storm':
+                    return `
+                    <svg class="${sizeClass}" viewBox="0 0 64 64" fill="none">
+                        <path d="M18 39h28a10 10 0 001.5-19.88A13 13 0 0022.4 16.5 11.5 11.5 0 0018 39z" fill="#64748B" />
+                        <path d="M33 36l-6 11h6l-3 11 11-13h-6l4-9h-6z" fill="#FACC15" />
+                    </svg>`;
+                default: // cloudy
+                    return `
+                    <svg class="${sizeClass} animate-float" viewBox="0 0 64 64" fill="none">
+                        <path d="M18 44h28a10 10 0 001.5-19.88A13 13 0 0022.4 21.5 11.5 11.5 0 0018 44z" fill="#CBD5E1" />
+                    </svg>`;
+            }
+        }
+
+        function formatTemp(tempF, units) {
+            if (units === 'metric') {
+                return Math.round((tempF - 32) * 5 / 9);
+            }
+            return Math.round(tempF);
+        }
+
+        function formatWind(windMph, units) {
+            if (units === 'metric') {
+                return `${Math.round(windMph * 1.609)} km/h`;
+            }
+            return `${Math.round(windMph)} mph`;
+        }
+
+        /**
+         * Renders the Weather Widget HTML into a container based on configuration params
+         */
+        function renderWeatherWidget(container, weather, config) {
+            const { theme, units, layout, accent } = config;
+            const palette = ACCENT_PALETTES[accent] || ACCENT_PALETTES.sky;
+            const unitSymbol = units === 'metric' ? '°C' : '°F';
+
+            const temp = formatTemp(weather.tempF, units);
+            const high = formatTemp(weather.highF, units);
+            const low = formatTemp(weather.lowF, units);
+            const wind = formatWind(weather.windMph, units);
+
+            // Theme surface styling
+            let cardThemeClasses = '';
+            let subTextClass = '';
+            let dividerClass = '';
+            let pillBgClass = '';
+
+            if (theme === 'dark') {
+                cardThemeClasses = 'bg-slate-900 text-white border border-slate-800 shadow-xl';
+                subTextClass = 'text-slate-400';
+                dividerClass = 'border-slate-800';
+                pillBgClass = 'bg-slate-800/90 text-slate-200';
+            } else if (theme === 'glass') {
+                cardThemeClasses = 'bg-white/75 backdrop-blur-xl text-slate-900 border border-white/60 shadow-lg';
+                subTextClass = 'text-slate-600';
+                dividerClass = 'border-slate-200/70';
+                pillBgClass = 'bg-white/60 text-slate-800 border border-white/50';
+            } else if (theme === 'vibrant') {
+                cardThemeClasses = `bg-gradient-to-br ${palette.gradient} text-white border border-white/15 shadow-xl`;
+                subTextClass = 'text-white/80';
+                dividerClass = 'border-white/15';
+                pillBgClass = 'bg-white/15 backdrop-blur-sm text-white';
+            } else {
+                // light (default)
+                cardThemeClasses = 'bg-white text-slate-900 border border-slate-200/90 shadow-md';
+                subTextClass = 'text-slate-500';
+                dividerClass = 'border-slate-100';
+                pillBgClass = 'bg-slate-50 text-slate-700 border border-slate-200/60';
+            }
+
+            const baseGeneratorUrl = window.location.origin + window.location.pathname;
+
+            // LAYOUT 1: COMPACT BADGE
+            if (layout === 'compact') {
+                container.innerHTML = `
+                    <div class="w-full rounded-2xl px-4 py-3 flex items-center justify-between gap-3 transition-all ${cardThemeClasses}">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="shrink-0">
+                                ${getWeatherIconSVG(weather.condition, 'w-10 h-10')}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <h2 class="font-bold text-sm sm:text-base truncate">${weather.name}</h2>
+                                    <span class="inline-block w-1.5 h-1.5 rounded-full ${theme === 'vibrant' ? 'bg-white' : palette.bg}"></span>
+                                </div>
+                                <p class="text-xs truncate ${subTextClass}">${weather.conditionLabel} • H:${high}° L:${low}°</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-3 shrink-0">
+                            <div class="text-right">
+                                <div class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-none">${temp}<span class="text-sm font-semibold opacity-80">${unitSymbol}</span></div>
+                                <a href="${baseGeneratorUrl}" target="_top" class="inline-block text-[9px] font-medium opacity-60 hover:opacity-100 transition mt-0.5">MeteoFrame</a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            // FORECAST SECTION (Used in 'forecast' layout)
+            const forecastHTML = layout === 'forecast' ? `
+                <div class="mt-4 pt-3.5 border-t ${dividerClass}">
+                    <div class="grid grid-cols-5 gap-1.5 text-center">
+                        ${weather.forecast.map(item => `
+                            <div class="rounded-xl py-2 px-1 ${pillBgClass} flex flex-col items-center justify-between">
+                                <span class="text-[11px] font-bold uppercase tracking-wide opacity-80">${item.day}</span>
+                                <div class="my-1">
+                                    ${getWeatherIconSVG(item.cond, 'w-7 h-7')}
+                                </div>
+                                <div class="text-xs font-bold">
+                                    <span>${formatTemp(item.highF, units)}°</span>
+                                    <span class="opacity-60 font-medium ml-0.5">${formatTemp(item.lowF, units)}°</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : '';
+
+            // LAYOUT 2 & 3: STANDARD CARD & 5-DAY OUTLOOK
+            container.innerHTML = `
+                <div class="w-full rounded-2xl p-4 sm:p-5 transition-all ${cardThemeClasses}">
+                    <!-- Top Header Row -->
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex items-center gap-1 text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${theme === 'vibrant' ? 'bg-white/20 text-white' : `${palette.softBg} ${palette.text}`}">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                                    ID: ${weather.id}
+                                </span>
+                                ${weather.isLive ? `<span class="text-[10px] font-semibold opacity-75">• LIVE</span>` : ''}
+                            </div>
+                            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight mt-1.5 truncate">${weather.name}</h1>
+                            <p class="text-xs truncate ${subTextClass}">${weather.region}</p>
+                        </div>
+
+                        <div class="shrink-0">
+                            ${getWeatherIconSVG(weather.condition, 'w-14 h-14 sm:w-16 sm:h-16')}
+                        </div>
+                    </div>
+
+                    <!-- Main Temperature & Metrics Row -->
+                    <div class="mt-3 flex items-end justify-between gap-4">
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-4xl sm:text-5xl font-extrabold tracking-tighter leading-none">${temp}°</span>
+                            <div>
+                                <div class="text-xs font-bold uppercase tracking-wider opacity-90">${units === 'metric' ? 'Celsius' : 'Fahrenheit'}</div>
+                                <div class="text-xs font-medium ${subTextClass}">${weather.conditionLabel}</div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Telemetry Pills -->
+                        <div class="flex items-center gap-2 text-xs">
+                            <div class="px-2.5 py-1.5 rounded-xl ${pillBgClass} text-right">
+                                <div class="text-[10px] uppercase tracking-wider opacity-70">H / L</div>
+                                <div class="font-bold">${high}° / ${low}°</div>
+                            </div>
+                            <div class="px-2.5 py-1.5 rounded-xl ${pillBgClass} text-right">
+                                <div class="text-[10px] uppercase tracking-wider opacity-70">Wind</div>
+                                <div class="font-bold">${wind}</div>
+                            </div>
+                            <div class="hidden sm:block px-2.5 py-1.5 rounded-xl ${pillBgClass} text-right">
+                                <div class="text-[10px] uppercase tracking-wider opacity-70">Humidity</div>
+                                <div class="font-bold">${weather.humidity}%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${forecastHTML}
+
+                    <!-- Subtle Embed Attribution Footer -->
+                    <div class="mt-3.5 pt-2.5 border-t ${dividerClass} flex items-center justify-between text-[10px] ${subTextClass}">
+                        <span>AQI ${weather.aqi} (Good)</span>
+                        <a href="${baseGeneratorUrl}" target="_top" class="inline-flex items-center gap-1 font-semibold hover:underline opacity-85 hover:opacity-100">
+                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                            </svg>
+                            <span>Powered by MeteoFrame</span>
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * ============================================================================
+         * APPLICATION INITIALIZATION & MODE ROUTING
+         * ============================================================================
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const isEmbedMode = params.get('embed') === 'true' || params.has('id');
+
+            // ------------------------------------------------------------------------
+            // BRANCH A: EMBED WIDGET MODE (Rendered inside <iframe>)
+            // ------------------------------------------------------------------------
+            if (isEmbedMode) {
+                document.body.classList.add('embed-mode');
+                document.getElementById('generator-app').classList.add('hidden');
+                const embedApp = document.getElementById('embed-app');
+                embedApp.classList.remove('hidden');
+
+                const config = {
+                    id: params.get('id') || 'pine-bush-ny',
+                    theme: params.get('theme') || 'light',
+                    units: params.get('units') || 'imperial',
+                    layout: params.get('layout') || 'standard',
+                    accent: params.get('accent') || 'sky'
+                };
+
+                const widgetRoot = document.getElementById('widget-root');
+                const initialWeather = generateWeatherForId(config.id);
+                renderWeatherWidget(widgetRoot, initialWeather, config);
+
+                // Attempt live enrichment if ID corresponds to a real city name
+                tryFetchLiveWeather(config.id, (liveWeather) => {
+                    renderWeatherWidget(widgetRoot, liveWeather, config);
+                });
+
+                return;
+            }
+
+            // ------------------------------------------------------------------------
+            // BRANCH B: CONFIGURATOR & EMBED GENERATOR MODE
+            // ------------------------------------------------------------------------
+            const state = {
+                id: 'pine-bush-ny',
+                theme: 'light',
+                units: 'imperial',
+                layout: 'standard',
+                accent: 'sky',
+                previewWidth: '420px'
+            };
+
+            // DOM Elements
+            const inputWidgetId = document.getElementById('input-widget-id');
+            const btnRandomId = document.getElementById('btn-random-id');
+            const presetChips = document.querySelectorAll('.preset-chip');
+            const layoutBtns = document.querySelectorAll('.layout-btn');
+            const themeBtns = document.querySelectorAll('.theme-btn');
+            const unitBtns = document.querySelectorAll('.unit-btn');
+            const accentBtns = document.querySelectorAll('.accent-btn');
+            const widthBtns = document.querySelectorAll('.width-btn');
+
+            const iframeWrapper = document.getElementById('iframe-wrapper');
+            const livePreviewIframe = document.getElementById('live-preview-iframe');
+            const previewDimensionsLabel = document.getElementById('preview-dimensions-label');
+            const embedCodeOutput = document.getElementById('embed-code-output');
+            const btnCopyCode = document.getElementById('btn-copy-code');
+            const copyCodeLabel = document.getElementById('copy-code-label');
+            const btnCopyUrl = document.getElementById('btn-copy-url');
+            const btnTestFullscreen = document.getElementById('btn-test-fullscreen');
+
+            function showToast(message) {
+                const toast = document.getElementById('toast');
+                const toastMsg = document.getElementById('toast-message');
+                toastMsg.textContent = message;
+                toast.classList.remove('translate-y-20', 'opacity-0');
+                clearTimeout(window._toastTimer);
+                window._toastTimer = setTimeout(() => {
+                    toast.classList.add('translate-y-20', 'opacity-0');
+                }, 2600);
+            }
+
+            function copyTextToClipboard(text, successMessage) {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                try {
+                    document.execCommand('copy');
+                    showToast(successMessage);
+                } catch (err) {
+                    showToast('Press Ctrl+C / Cmd+C to copy');
+                }
+                document.body.removeChild(textarea);
+            }
+
+            function getRecommendedHeight(layout) {
+                if (layout === 'compact') return 78;
+                if (layout === 'forecast') return 318;
+                return 202; // standard
+            }
+
+            function buildEmbedUrl() {
+                const baseUrl = window.location.origin + window.location.pathname;
+                const query = new URLSearchParams({
+                    embed: 'true',
+                    id: state.id.trim() || 'pine-bush-ny',
+                    theme: state.theme,
+                    units: state.units,
+                    layout: state.layout,
+                    accent: state.accent
+                });
+                return `${baseUrl}?${query.toString()}`;
+            }
+
+            function syncUI() {
+                // Highlight active preset chip
+                presetChips.forEach(chip => {
+                    const isActive = chip.dataset.id === state.id.trim().toLowerCase();
+                    chip.className = isActive
+                        ? 'preset-chip px-2.5 py-1 text-xs font-mono font-semibold rounded-lg border bg-sky-50 border-sky-400 text-sky-700 transition'
+                        : 'preset-chip px-2.5 py-1 text-xs font-mono rounded-lg border bg-white border-slate-200 text-slate-600 hover:bg-slate-50 transition';
+                });
+
+                // Highlight layout button
+                layoutBtns.forEach(btn => {
+                    const isActive = btn.dataset.layout === state.layout;
+                    btn.className = isActive
+                        ? 'layout-btn p-2.5 rounded-xl border-2 border-sky-500 bg-sky-50/70 text-sky-900 text-left transition'
+                        : 'layout-btn p-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left transition';
+                });
+
+                // Highlight theme button
+                themeBtns.forEach(btn => {
+                    const isActive = btn.dataset.theme === state.theme;
+                    btn.className = isActive
+                        ? 'theme-btn px-3 py-2 rounded-xl border-2 border-sky-500 bg-sky-50/70 text-sky-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition'
+                        : 'theme-btn px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition';
+                });
+
+                // Highlight units button
+                unitBtns.forEach(btn => {
+                    const isActive = btn.dataset.units === state.units;
+                    btn.className = isActive
+                        ? 'unit-btn py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-sm transition'
+                        : 'unit-btn py-1.5 text-xs font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
+                });
+
+                // Highlight accent button
+                accentBtns.forEach(btn => {
+                    const isActive = btn.dataset.accent === state.accent;
+                    btn.classList.toggle('ring-2', isActive);
+                    btn.classList.toggle('ring-slate-900', isActive);
+                    btn.classList.toggle('scale-110', isActive);
+                });
+
+                // Highlight width toggle
+                widthBtns.forEach(btn => {
+                    const isActive = btn.dataset.width === state.previewWidth;
+                    btn.className = isActive
+                        ? 'width-btn px-2.5 py-1 rounded-md font-semibold bg-slate-900 text-white transition'
+                        : 'width-btn px-2.5 py-1 rounded-md font-medium text-slate-600 hover:bg-slate-100 transition';
+                });
+
+                // Update preview container width & iframe height
+                const recHeight = getRecommendedHeight(state.layout);
+                iframeWrapper.style.maxWidth = state.previewWidth;
+                livePreviewIframe.style.height = `${recHeight}px`;
+                previewDimensionsLabel.textContent = `${state.previewWidth} × ${recHeight}px`;
+
+                // Update live iframe src
+                const embedUrl = buildEmbedUrl();
+                if (livePreviewIframe.src !== embedUrl) {
+                    livePreviewIframe.src = embedUrl;
+                }
+
+                // Generate copyable HTML iframe snippet
+                const safeTitle = `Weather Widget - ${state.id.trim() || 'pine-bush-ny'}`;
+                const iframeSnippet = `<iframe src="${embedUrl}" title="${safeTitle}" width="100%" height="${recHeight}" style="border:0; overflow:hidden; max-width:${state.previewWidth === '100%' ? '540px' : state.previewWidth}; border-radius:16px;" loading="lazy"></iframe>`;
+                embedCodeOutput.textContent = iframeSnippet;
+            }
+
+            // Event Listeners
+            let idDebounceTimer;
+            inputWidgetId.addEventListener('input', (e) => {
+                state.id = e.target.value;
+                clearTimeout(idDebounceTimer);
+                idDebounceTimer = setTimeout(syncUI, 220);
+            });
+
+            btnRandomId.addEventListener('click', () => {
+                const prefixes = ['station', 'wx', 'node', 'buoy', 'radar', 'metro'];
+                const randPrefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+                const randNum = Math.floor(1000 + Math.random() * 9000);
+                state.id = `${randPrefix}-${randNum}`;
+                inputWidgetId.value = state.id;
+                syncUI();
+            });
+
+            presetChips.forEach(chip => {
+                chip.addEventListener('click', () => {
+                    state.id = chip.dataset.id;
+                    inputWidgetId.value = state.id;
+                    syncUI();
+                });
+            });
+
+            layoutBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.layout = btn.dataset.layout;
+                    syncUI();
+                });
+            });
+
+            themeBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.theme = btn.dataset.theme;
+                    syncUI();
+                });
+            });
+
+            unitBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.units = btn.dataset.units;
+                    syncUI();
+                });
+            });
+
+            accentBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.accent = btn.dataset.accent;
+                    syncUI();
+                });
+            });
+
+            widthBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.previewWidth = btn.dataset.width;
+                    syncUI();
+                });
+            });
+
+            btnCopyCode.addEventListener('click', () => {
+                copyTextToClipboard(embedCodeOutput.textContent, 'Iframe HTML snippet copied!');
+                copyCodeLabel.textContent = 'Copied!';
+                setTimeout(() => {
+                    copyCodeLabel.textContent = 'Copy Iframe Code';
+                }, 1800);
+            });
+
+            btnCopyUrl.addEventListener('click', () => {
+                copyTextToClipboard(buildEmbedUrl(), 'Direct embed URL copied!');
+            });
+
+            btnTestFullscreen.addEventListener('click', () => {
+                window.open(buildEmbedUrl(), '_blank', 'noopener,noreferrer');
+            });
+
+            // Initial render
+            syncUI();
+        });
+    </script>
+</body>
+</html>
